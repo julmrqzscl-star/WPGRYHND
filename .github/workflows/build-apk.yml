@@ -1,0 +1,64 @@
+name: Compilar EXE Windows Bitsaje
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-exe:
+    name: Compilar Bitsaje.exe (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Descargar código del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias para EXE
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r desktop/requirements.txt
+
+      - name: Preparar ícono ICO y binario Bitsaje.exe
+        shell: pwsh
+        run: |
+          $pngCandidates = @(
+            "assets/greyhound_cyborg.png",
+            "app/src/main/res/drawable-nodpi/greyhound_cyborg.png",
+            "android-project/app/src/main/res/drawable-nodpi/greyhound_cyborg.png",
+            "public/assets/aistudio/image_eedc0d1a.png"
+          )
+          $pngPath = $pngCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $pngPath) {
+            throw "No se encontró greyhound_cyborg.png para empaquetar en Bitsaje.exe"
+          }
+
+          python desktop/make_icon.py "$pngPath"
+
+          pyinstaller `
+            --noconfirm `
+            --onefile `
+            --windowed `
+            --collect-all webview `
+            --name Bitsaje `
+            --icon desktop/bitsaje.ico `
+            --add-data "$pngPath;assets" `
+            desktop/bitsaje_desktop.py
+
+      - name: Subir Bitsaje.exe como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bitsaje-Windows-EXE
+          path: dist/Bitsaje.exe
+          retention-days: 30
+          if-no-files-found: error
